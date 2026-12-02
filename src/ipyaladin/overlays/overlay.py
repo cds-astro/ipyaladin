@@ -85,10 +85,10 @@ class Overlay(dict):
             overlay_info = self.app.add_moc(self["moc"], **updated_options)
         elif self.type == OverlayType.TABLE.value:
             shape = updated_options.pop("shape", self.options.get("shape", "cross"))
-            selected_mask_listener = (
-                self["selected_mask_listener"]
-                if self["selected_mask_listener"]
-                else None
+            # A listener given in new_options replaces the existing one (None
+            # removes it); otherwise the existing listener is preserved.
+            selected_mask_listener = updated_options.pop(
+                "selected_mask_listener", self.get("selected_mask_listener")
             )
 
             overlay_info = self.app.add_table(
