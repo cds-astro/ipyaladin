@@ -32,6 +32,7 @@ from astropy.io.fits import HDUList
 from astropy.table.table import QTable, Table
 from astropy.units import Quantity
 from astropy.wcs import WCS
+from numpy.typing import ArrayLike
 
 from .elements.error_shape import (
     CircleError,
@@ -296,6 +297,8 @@ class Aladin(anywidget.AnyWidget):
         # is instantiated.
         self.observe(on_load_change, names="_is_loaded")
 
+        self._selected_mask_listeners = {}
+
     def _handle_custom_message(self, _: any, message: dict, buffers: any) -> None:
         event_type = message["event_type"]
         if (
@@ -320,6 +323,12 @@ class Aladin(anywidget.AnyWidget):
                 self.handle_overlay_removed(content["name"])
             elif content["change"] == "added":
                 self.handle_overlay_added(content["name"], content["type"])
+        elif event_type == "selected_mask":
+            name = message["content"]["overlay_name"]
+            if name in self._overlay_manager:
+                callback = self._selected_mask_listeners.get(name)
+                if callback is not None:
+                    callback(message["content"]["mask"])
 
     def handle_overlay_removed(self, overlay_name: str) -> None:
         """Remove overlay from _overlay_manager dict."""
@@ -945,6 +954,7 @@ class Aladin(anywidget.AnyWidget):
         table: QTable | Table,
         *,
         shape: str | CircleError | EllipseError = "cross",
+        selected_mask_listener: Callable | None = None,
         **table_options: any,
     ) -> None:
         """Load a table into the widget.
@@ -964,6 +974,10 @@ class Aladin(anywidget.AnyWidget):
             that adapt the size of the drawn shapes (circles or ellipses) to error
             columns.
             See example notebook `04_Importing_Tables`.
+        selected_mask_listener: Callable
+            Python function that will be called if the selected_mask changes for
+            the catalog.  It should expect a list of booleans that represent the
+            current selections for the layer.
         **table_options
             Keyword arguments. They mostly give control on the visual aspects of the
             table. If the coordinates cannot be detected automatically, then you can
@@ -1008,17 +1022,31 @@ class Aladin(anywidget.AnyWidget):
         table_options = self._overlay_manager.common_overlay_handling(
             table_options, "catalog"
         )
-
+        # Register selected_mask_listener under the final overlay name,
+        # which common_overlay_handling may have made unique.
+        # None unregisters any listener left over from a previous add of
+        # the same name (e.g. when Overlay.update() re-adds it).
+        overlay_name = table_options["name"]
+        if selected_mask_listener is not None:
+            self._selected_mask_listeners[overlay_name] = selected_mask_listener
+        else:
+            self._selected_mask_listeners.pop(overlay_name, None)
+        listens_to_selection_mask = selected_mask_listener is not None
         overlay_info = self._overlay_manager.add_overlay(
             {
                 "type": "table",
                 "table": table,
                 "options": table_options,
+                "selected_mask_listener": selected_mask_listener,
             }
         )
 
         self._send_or_queue(
-            {"event_name": "add_table", "options": table_options},
+            {
+                "event_name": "add_table",
+                "listens_to_selection_mask": listens_to_selection_mask,
+                "options": table_options,
+            },
             buffers=[table_bytes.getvalue()],
         )
 
@@ -1198,7 +1226,9 @@ class Aladin(anywidget.AnyWidget):
 
         return overlay_info
 
-    def remove_overlay(self, overlay: Iterable[str, Overlay] | str | Overlay) -> None:
+    def remove_overlay(
+        self, overlay: Iterable[str, Overlay] | str | Overlay, update_flag: Bool = False
+    ) -> None:
         """Remove an overlay layer defined by a string.
 
         Parameters
@@ -1230,6 +1260,9 @@ class Aladin(anywidget.AnyWidget):
 
             self._overlay_manager.pop(name)
 
+            if not update_flag:
+                self._selected_mask_listeners.pop(name, None)
+
         self._send_or_queue(
             {
                 "event_name": "remove_overlay",
@@ -1248,6 +1281,176 @@ class Aladin(anywidget.AnyWidget):
 
         """
         self.send({"event_name": "change_colormap", "colormap": color_map_name})
+
+    @staticmethod
+    def _normalize_mask(mask: ArrayLike) -> list[bool]:
+        """Convert a boolean array-like into a JSON-serializable list of bools.
+
+        Parameters
+        ----------
+        mask : ArrayLike
+            A boolean array-like: a list, numpy array, or the result of a
+            comparison on an astropy Table column (which may carry a missing-data
+            mask).
+
+        Returns
+        -------
+        list[bool]
+            Python bools, one per element. Missing (masked) elements
+            become ``False``.
+
+        """
+        # Replace masked elements with False so that they are never selected or shown.
+        # (Masked elements are identified in a numpy MaskedArray's .mask, e.g.
+        # from a comparison on an astropy column with missing values.)
+        # Plain lists and arrays have no mask and pass through unchanged.
+        filled = np.ma.filled(mask, False)
+
+        # Coerce every element to a numpy bool (np.bool_), e.g. from ints or None.
+        numpy_bools = np.asarray(filled, dtype=bool)
+
+        # Convert the numpy bools to Python bools, so that they are JSON serializable.
+        return numpy_bools.tolist()
+
+    def _warn_if_mask_length_mismatch(
+        self, overlay: str | Overlay, normalized_mask: list[bool]
+    ) -> None:
+        """Warn when the mask length differs from the table's.
+
+        A mask without a length (e.g. a single ``True``) always warns. The length
+        comparison applies when `overlay` is an `Overlay`, or the name of an
+        `Overlay` known to the overlay manager, that carries a table with a length;
+        otherwise it is skipped.
+
+        Parameters
+        ----------
+        overlay : str or Overlay
+            The name of the catalog overlay or its `Overlay` object.
+        normalized_mask : list[bool]
+            The mask as returned by `_normalize_mask`.
+
+        """
+        # this method -> *_by_mask -> widget_should_be_loaded wrapper -> caller
+        caller_stacklevel = 4
+
+        try:
+            mask_length = len(normalized_mask)
+        except TypeError:
+            warnings.warn(
+                f"The mask is a single value ({normalized_mask!r}) rather than one "
+                "value per source. Mask values are matched to sources by row index.",
+                stacklevel=caller_stacklevel,
+            )
+            return
+
+        if isinstance(overlay, str) and overlay in self._overlay_manager:
+            overlay = self._overlay_manager[overlay]
+        if not isinstance(overlay, Overlay):
+            return
+        table = overlay.get("table")
+        try:
+            table_length = len(table)
+        except TypeError:
+            return
+        if mask_length != table_length:
+            warnings.warn(
+                f"The mask has {mask_length} values but the table of overlay "
+                f"'{overlay.name}' has {table_length} rows. Mask values are "
+                "matched to sources by row index.",
+                stacklevel=caller_stacklevel,
+            )
+
+    @widget_should_be_loaded
+    def filter_by_mask(
+        self,
+        overlay: str | Overlay,
+        mask: ArrayLike,
+    ) -> None:
+        """Filter sources in a catalog overlay using a boolean mask.
+
+        Each mask value corresponds to the source at the same row index in the
+        catalog. Sources with a true value are to be shown; sources with a false
+        value are to be hidden.
+
+        Parameters
+        ----------
+        overlay : str or Overlay
+            The name of the catalog overlay or its `Overlay` object.
+        mask : ArrayLike
+            Boolean array-like (list, numpy array, or astropy Table column mask)
+            aligned with the catalog source row indices. The mask should contain
+            one value for each source in the catalog. Missing (masked) values are
+            treated as false.
+
+        Warns
+        -----
+        UserWarning
+            If `mask` is a single value rather than a sequence, or if `overlay`
+            resolves to a known `Overlay` with a table whose length differs from
+            the length of `mask`.
+
+        """
+        if isinstance(overlay, Overlay):
+            overlay_name = overlay.name
+        elif isinstance(overlay, str):
+            overlay_name = overlay
+        else:
+            raise TypeError("overlay must be a str or Overlay.")
+
+        normalized_mask = self._normalize_mask(mask)
+        self._warn_if_mask_length_mismatch(overlay, normalized_mask)
+        message = {
+            "event_name": "filter_by_mask",
+            "overlay_name": overlay_name,
+            "mask": normalized_mask,
+        }
+        self.send(message)
+
+    @widget_should_be_loaded
+    def select_by_mask(
+        self,
+        overlay: str | Overlay,
+        mask: ArrayLike,
+    ) -> None:
+        """Select sources in a catalog overlay using a boolean mask.
+
+        Each mask value corresponds to the source at the same row index in the
+        catalog. Sources with a true value are selected; sources with a false
+        value are not selected.
+
+        Parameters
+        ----------
+        overlay : str or Overlay
+            The name of the catalog overlay or its `Overlay` object.
+        mask : ArrayLike
+            Boolean array-like (list, numpy array, or astropy Table column mask)
+            aligned with the catalog source row indices. The mask should contain
+            one value for each source in the catalog. Missing (masked) values are
+            treated as false.
+
+        Warns
+        -----
+        UserWarning
+            If `mask` is a single value rather than a sequence, or if `overlay`
+            resolves to a known `Overlay` with a table whose length differs from
+            the length of `mask`.
+
+        """
+        if isinstance(overlay, Overlay):
+            overlay_name = overlay.name
+        elif isinstance(overlay, str):
+            overlay_name = overlay
+        else:
+            raise TypeError("overlay must be a str or Overlay.")
+
+        normalized_mask = self._normalize_mask(mask)
+        self._warn_if_mask_length_mismatch(overlay, normalized_mask)
+        message = {
+            "event_name": "select_by_mask",
+            "overlay_name": overlay_name,
+            "mask": normalized_mask,
+        }
+        self.send(message)
 
     def selection(self, selection_type: str = "rectangle") -> None:
         """Trigger the selection tool.

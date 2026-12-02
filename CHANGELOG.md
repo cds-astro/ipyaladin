@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Added
+
+- Sources in a catalog overlay can be selected and filtered programmatically
+  by boolean masks. Selections in the aladin view can fire per-overlay `selected_mask`
+  events providing an updated mask of the current selections [#201]
+
 ## [0.8.2]
 
 ## Changed
