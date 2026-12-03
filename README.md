@@ -91,7 +91,7 @@ Correspondence table between ipyaladin versions and Aladin Lite versions:
 
 | ipyaladin  | Aladin-Lite |
 | ---------- | ----------- |
-| Unreleased | 3.9.4       |
+| Unreleased | 3.9.5       |
 | 0.8.3      | 3.9.4       |
 | 0.8.2      | 3.9.3-beta  |
 | 0.8.1      | 3.9.2-beta  |

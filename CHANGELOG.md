@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- aladin-lite version is now 3.9.5 [#203]
+
 ## [0.8.3]
 
 ## Changed
