@@ -317,6 +317,12 @@ export default class EventHandler {
       this.model.save_changes();
     });
 
+    this.aladin.on("fullScreenToggled", (msg) => {
+      const fullscreen = this.aladin.isInFullscreen;
+      this.model.set("_full_screen", fullscreen);
+      this.model.save_changes();
+    });
+
     /* ----------------------- */
     /* Traits listeners        */
     /* ----------------------- */
@@ -362,6 +368,14 @@ export default class EventHandler {
         this.updateWCS();
         this.update2AxisFoV();
         this.model.save_changes();
+      },
+      /* Full screen control */
+      _full_screen: (full_screen) => {
+        // If the set state and current state do not match,
+        // toggle full screen
+        if (full_screen !== this.aladin.isInFullscreen) {
+          this.aladin.toggleFullscreen();
+        }
       },
       /* Div control */
       _height: (height) => {
