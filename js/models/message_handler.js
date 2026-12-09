@@ -278,4 +278,8 @@ export default class MessageHandler {
       overlay.reportChange();
     }
   }
+
+  handleToggleFullScreen() {
+    this.aladin.toggleFullscreen();
+  }
 }

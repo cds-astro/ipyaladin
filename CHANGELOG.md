@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by boolean masks. Selections in the aladin view can fire per-overlay `selected_mask`
   events providing an updated mask of the current selections [#201]
 - aladin-lite version is now 3.9.5 [#203]
+- `full_screen` parameter can now be called to change the full screen display of the
+  ipyaladin viewer, which can also be toggled with `toggle_full_screen()` [#204]
 
 ## [0.8.3]
 

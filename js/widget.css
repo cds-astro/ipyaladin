@@ -17,4 +17,11 @@
      height=-1 in the constructor
      see widget.js:13 */
   height: 100%;
+  /* Prevents jupyterlab overflow into background when fullscreen inline */
+  transform: translateZ(0);
+}
+
+.jp-Notebook .lm-Widget.aladin-lite-lm-container:has(.aladin-fullscreen) {
+  /* Sets reasonable fullscreen height for jupyterlab inline aladin widget */
+  height: 80vh !important;
 }

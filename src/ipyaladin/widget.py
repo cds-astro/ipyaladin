@@ -624,6 +624,10 @@ class Aladin(anywidget.AnyWidget):
         """
         return self._full_screen
 
+    def toggle_full_screen(self) -> None:
+        """Toggle the Aladin Lite full screen display."""
+        self._send_or_queue({"event_name": "toggle_full_screen"})
+
     @full_screen.setter
     def full_screen(self, full_screen: Bool) -> None:
         self._full_screen = full_screen
