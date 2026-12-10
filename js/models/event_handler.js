@@ -317,8 +317,7 @@ export default class EventHandler {
       this.model.save_changes();
     });
 
-    this.aladin.on("fullScreenToggled", (msg) => {
-      const fullscreen = this.aladin.isInFullscreen;
+    this.aladin.on("fullScreenToggled", (fullscreen) => {
       // track the previous height of the widget to revert to when toggling off fullscreen
       this.previousHeight = fullscreen
         ? this.aladin.view.height
