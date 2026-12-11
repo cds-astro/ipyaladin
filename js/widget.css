@@ -28,9 +28,7 @@
 
 body[data-vscode-theme-kind]
   .lm-Widget.aladin-lite-lm-container:has(.aladin-fullscreen) {
-  /* Prevents above transform from applying in vs code, sets reasonable fullscreen height
-     for vs code inline aladin widget display */
-  transform: none !important;
+  /* Sets reasonable fullscreen height for vs code inline aladin widget display */
   height: 1000px !important;
   max-height: 1000px !important;
   /* Prevents filling whole screen */
