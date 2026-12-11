@@ -317,6 +317,15 @@ export default class EventHandler {
       this.model.save_changes();
     });
 
+    this.aladin.on("fullScreenToggled", (fullscreen) => {
+      // track the previous height of the widget to revert to when toggling off fullscreen
+      this.previousHeight = fullscreen
+        ? this.aladin.view.height
+        : this.previousHeight;
+      this.model.set("_full_screen", fullscreen);
+      this.model.save_changes();
+    });
+
     /* ----------------------- */
     /* Traits listeners        */
     /* ----------------------- */
@@ -362,6 +371,20 @@ export default class EventHandler {
         this.updateWCS();
         this.update2AxisFoV();
         this.model.save_changes();
+      },
+      /* Full screen control */
+      _full_screen: (full_screen) => {
+        // If the set state and current state do not match,
+        // toggle full screen
+        if (full_screen !== this.aladin.isInFullscreen) {
+          this.aladin.toggleFullscreen();
+        }
+
+        // If we have a defined previous height (height before toggling fullscreen),
+        // revert to that value for the new height
+        if (full_screen !== true && this.previousHeight) {
+          setDivHeight(this.previousHeight, this.aladinDiv);
+        }
       },
       /* Div control */
       _height: (height) => {
@@ -412,6 +435,7 @@ export default class EventHandler {
       add_table: this.messageHandler.handleAddTable,
       select_by_mask: this.messageHandler.handleSelectByMask,
       filter_by_mask: this.messageHandler.handleFilterByMask,
+      toggle_full_screen: this.messageHandler.handleToggleFullScreen,
     };
 
     this.model.on("msg:custom", (msg, buffers) => {

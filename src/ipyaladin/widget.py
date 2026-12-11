@@ -170,6 +170,12 @@ class Aladin(anywidget.AnyWidget):
         " Its public version is the 'fov' property that returns an "
         "`astropy.units.Angle` object",
     ).tag(sync=True, init_option=True)
+    _full_screen = Bool(
+        False,
+        help="A private trait that stores the current boolean indicating the full "
+        "screen state of the widget. Its public version is the 'full_screen' property "
+        "that returns a Boolean.",
+    ).tag(sync=True, init_option=True)
     survey = Unicode(
         "https://alaskybis.unistra.fr/DSS/DSSColor",
         help="The lowest HiPS in the stack of HiPS.",
@@ -232,7 +238,7 @@ class Aladin(anywidget.AnyWidget):
     def __init__(self, **init_options: object) -> None:
         # get traits with init_option True, map the names/traits
         trait_names = self.traits(init_option=True).keys()
-        properties = ["target", "rotation", "height", "fov"]
+        properties = ["target", "rotation", "height", "fov", "full_screen"]
         init_trait_map = {x: x for x in trait_names}
         init_trait_map.update({x: "_" + x for x in properties})
 
@@ -606,6 +612,25 @@ class Aladin(anywidget.AnyWidget):
             lon, lat = target.icrs.ra.deg, target.icrs.dec.deg
 
         self._target = f"{lon} {lat}"
+
+    @property
+    def full_screen(self) -> Bool:
+        """The boolean full screen display state of the widget.
+
+        Returns
+        -------
+        Bool
+            A boolean indicating if the widget is displayed fullscreen or not.
+        """
+        return self._full_screen
+
+    def toggle_full_screen(self) -> None:
+        """Toggle the Aladin Lite full screen display."""
+        self._send_or_queue({"event_name": "toggle_full_screen"})
+
+    @full_screen.setter
+    def full_screen(self, full_screen: Bool) -> None:
+        self._full_screen = full_screen
 
     def add_markers(
         self, markers: Marker | list[Marker], **catalog_options: any
