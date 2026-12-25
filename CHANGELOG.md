@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `full_screen` parameter can now be called to change the full screen display of the
   ipyaladin viewer, which can also be toggled with `toggle_full_screen()` [#204]
 
+## Fixed
+
+- `Marker` converts a `SkyCoord` position to ICRS, so galactic coordinates no longer
+  raise an error and other equatorial frames are placed correctly [#205]
+
 ## [0.8.3]
 
 ## Changed

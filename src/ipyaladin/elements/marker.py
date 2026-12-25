@@ -20,8 +20,8 @@ class Marker:
         self.title = title
         self.description = description
         if isinstance(position, SkyCoord):
-            self.lon = position.ra.deg
-            self.lat = position.dec.deg
+            self.lon = position.icrs.ra.deg
+            self.lat = position.icrs.dec.deg
         elif isinstance(position, str):
             self.lon, self.lat = _parse_coordinate_string(position)
         elif (
